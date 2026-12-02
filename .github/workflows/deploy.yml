@@ -1,0 +1,54 @@
+name: Update & Deploy IPO Lock Tracker
+
+on:
+  schedule:
+    - cron: "30 3 * * *"   # 9:00 AM IST daily
+    - cron: "30 12 * * *"  # 6:00 PM IST daily
+  push:
+    branches: ["main"]
+  workflow_dispatch:       # Lets you trigger a manual refresh anytime
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Fetch IPO data from IPO Guru
+        env:
+          IPOGURU_KEY: ${{ secrets.IPOGURU_KEY }}
+        run: node scripts/fetch_ipos.mjs
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload site artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: "./public"
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
