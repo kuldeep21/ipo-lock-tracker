@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0f172a" />
+  <title>Indian IPO Lock-In Groups</title>
+  <style>
+    :root {
+      --bg: #0f172a; --card: #1e293b; --muted: #94a3b8;
+      --text: #f8fafc; --accent: #38bdf8; --warn: #f59e0b;
+      --ok: #22c55e; --border: #334155;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; font-family: system-ui, -apple-system, sans-serif;
+      background: var(--bg); color: var(--text); line-height: 1.45;
+    }
+    .wrap { max-width: 860px; margin: 0 auto; padding: 16px; }
+    h1 { font-size: 1.35rem; margin: 0 0 4px; }
+    .sub { color: var(--muted); font-size: 0.85rem; margin-bottom: 16px; }
+    .controls {
+      display: flex; flex-wrap: wrap; gap: 8px;
+      margin-bottom: 18px; align-items: center; justify-content: space-between;
+    }
+    .tabs { display: flex; gap: 6px; }
+    button, select {
+      background: var(--card); color: var(--text); border: 1px solid var(--border);
+      padding: 7px 12px; border-radius: 8px; font-size: 0.85rem; cursor: pointer;
+    }
+    button.active { background: var(--accent); color: #0f172a; border-color: var(--accent); font-weight: 600; }
+    .group {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 12px; padding: 14px; margin-bottom: 16px;
+    }
+    .group-head {
+      display: flex; flex-wrap: wrap; justify-content: space-between;
+      gap: 8px; border-bottom: 1px solid var(--border); padding-bottom: 10px; margin-bottom: 12px;
+    }
+    .group-title { font-weight: 700; font-size: 1rem; }
+    .pill {
+      display: inline-block; font-size: 0.75rem; padding: 2px 8px;
+      border-radius: 999px; background: #0f172a; border: 1px solid var(--border);
+    }
+    .pill.peak { border-color: var(--warn); color: var(--warn); font-weight: 600; }
+    .pill.open { border-color: var(--ok); color: var(--ok); }
+    .ipo { padding: 10px 0; border-bottom: 1px dashed var(--border); }
+    .ipo:last-child { border-bottom: none; padding-bottom: 0; }
+    .ipo-top { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+    .ipo-name { font-weight: 600; color: var(--accent); text-decoration: none; }
+    .ipo-meta { font-size: 0.82rem; color: var(--muted); margin-top: 4px; display: flex; flex-wrap: wrap; gap: 10px; }
+    .track {
+      position: relative; height: 10px; background: #0f172a;
+      border-radius: 999px; margin-top: 8px; overflow: hidden;
+    }
+    .bar {
+      position: absolute; top: 0; bottom: 0; border-radius: 999px;
+      background: linear-gradient(90deg, #38bdf8, #818cf8);
+    }
+    .empty { text-align: center; color: var(--muted); padding: 40px 12px; }
+    footer {
+      text-align: center; color: var(--muted); font-size: 0.8rem;
+      margin: 28px 0 12px;
+    }
+    footer a { color: var(--accent); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Indian IPO Capital Lock-In Groups</h1>
+    <div id="updated" class="sub">Loading latest IPO schedule...</div>
+
+    <div class="controls">
+      <div class="tabs" id="boardTabs">
+        <button data-board="All" class="active">All</button>
+        <button data-board="Mainboard">Mainboard</button>
+        <button data-board="SME">SME</button>
+      </div>
+      <select id="modeSelect" aria-label="Unblock date mode">
+        <option value="safe">Lock until: Listing Date (Safe)</option>
+        <option value="tight">Lock until: Refund Date (Tight)</option>
+      </select>
+    </div>
+
+    <div id="app"></div>
+
+    <footer>
+      Money blocked inside a group cannot be reused for overlapping IPOs in that group.
+      Funds free up cleanly before the next group.<br />
+    </footer>
+  </div>
+
+  <script>
+    let allIpos = [];
+    let selectedBoard = "All";
+    let lockMode = "safe";
+
+    const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (m) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m])
+    );
+
+    const fmtDate = (iso) => {
+      if (!iso) return "TBA";
+      const [y, m, d] = iso.split("-").map(Number);
+      return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("en-IN", {
+        day: "numeric", month: "short", timeZone: "UTC"
+      });
+    };
+
+    const fmtINR = (n) => (n ? "₹" + Number(n).toLocaleString("en-IN") : "TBA");
+
+    const diffDays = (a, b) =>
+      Math.round((new Date(b + "T00:00:00Z") - new Date(a + "T00:00:00Z")) / 86400000);
+
+    function groupIpos(items) {
+      const enriched = items
+        .map((ipo) => ({
+          ...ipo,
+          lockStart: ipo.closeDate,
+          lockEnd: lockMode === "safe" ? ipo.safeUnblockDate : ipo.tightUnblockDate,
+        }))
+        .sort((a, b) => a.lockStart.localeCompare(b.lockStart) || a.lockEnd.localeCompare(b.lockEnd));
+
+      const groups = [];
+      for (const ipo of enriched) {
+        const last = groups[groups.length - 1];
+        if (last && ipo.lockStart <= last.end) {
+          last.ipos.push(ipo);
+          if (ipo.lockEnd > last.end) last.end = ipo.lockEnd;
+        } else {
+          groups.push({ start: ipo.lockStart, end: ipo.lockEnd, ipos: [ipo] });
+        }
+      }
+
+      // Sweep-line to find peak simultaneous capital locked on any single day
+      for (const g of groups) {
+        const events = [];
+        for (const ipo of g.ipos) {
+          events.push({ date: ipo.lockStart, delta: ipo.minInvestment || 0, count: 1 });
+          events.push({ date: ipo.lockEnd, delta: -(ipo.minInvestment || 0), count: -1 });
+        }
+        // Process starts (+1) before ends (-1) on the same date to stay conservative
+        events.sort((a, b) => a.date.localeCompare(b.date) || b.count - a.count);
+
+        let curCap = 0, peakCap = 0, curCnt = 0, peakCnt = 0;
+        for (const e of events) {
+          curCap += e.delta;
+          curCnt += e.count;
+          if (curCap > peakCap) peakCap = curCap;
+          if (curCnt > peakCnt) peakCnt = curCnt;
+        }
+        g.peakCapital = peakCap;
+        g.peakConcurrent = peakCnt;
+      }
+      return groups;
+    }
+
+    function render() {
+      const filtered = selectedBoard === "All"
+        ? allIpos
+        : allIpos.filter((i) => i.type.toLowerCase() === selectedBoard.toLowerCase());
+
+      const groups = groupIpos(filtered);
+      const container = document.getElementById("app");
+
+      if (!groups.length) {
+        container.innerHTML = `<div class="empty">No active or upcoming ${esc(selectedBoard)} IPOs scheduled right now.</div>`;
+        return;
+      }
+
+      container.innerHTML = groups.map((g, idx) => {
+        const spanDays = Math.max(1, diffDays(g.start, g.end) + 1);
+        const rows = g.ipos.map((ipo) => {
+          const leftPct = (diffDays(g.start, ipo.lockStart) / spanDays) * 100;
+          const widthPct = Math.max(6, ((diffDays(ipo.lockStart, ipo.lockEnd) + 1) / spanDays) * 100);
+          const gmpText = ipo.gmpValue !== null
+            ? `GMP: ₹${esc(ipo.gmpValue)}${ipo.gmpPercent !== null ? ` (${esc(ipo.gmpPercent)}%)` : ""}`
+            : "";
+
+          return `
+            <div class="ipo">
+              <div class="ipo-top">
+                <a class="ipo-name" href="${esc(ipo.webUrl)}" target="_blank" rel="noopener">${esc(ipo.name)}</a>
+                <div>
+                  <span class="pill">${esc(ipo.type)}</span>
+                  ${ipo.status === "Open" ? `<span class="pill open">Open</span>` : `<span class="pill">${esc(ipo.status)}</span>`}
+                </div>
+              </div>
+              <div class="ipo-meta">
+                <span>Apply: ${fmtDate(ipo.openDate)} – <strong>${fmtDate(ipo.closeDate)}</strong></span>
+                <span>Unblock: <strong>${fmtDate(ipo.lockEnd)}</strong></span>
+                <span>Min: <strong>${fmtINR(ipo.minInvestment)}</strong></span>
+                ${ipo.lotSize ? `<span>Lot: ${esc(ipo.lotSize)} (${esc(ipo.priceBand)})</span>` : ""}
+                ${gmpText ? `<span>${gmpText}</span>` : ""}
+              </div>
+              <div class="track" title="Lock window: ${fmtDate(ipo.lockStart)} to ${fmtDate(ipo.lockEnd)}">
+                <div class="bar" style="left:${leftPct.toFixed(1)}%;width:${Math.min(100 - leftPct, widthPct).toFixed(1)}%"></div>
+              </div>
+            </div>`;
+        }).join("");
+
+        return `
+          <section class="group">
+            <div class="group-head">
+              <div>
+                <div class="group-title">Group ${idx + 1} · ${fmtDate(g.start)} – ${fmtDate(g.end)}</div>
+                <div class="sub" style="margin:2px 0 0">${g.ipos.length} IPO${g.ipos.length > 1 ? "s" : ""} · Max ${g.peakConcurrent} locked at once</div>
+              </div>
+              <div class="pill peak">Peak Capital: ${fmtINR(g.peakCapital)}</div>
+            </div>
+            ${rows}
+          </section>`;
+      }).join("");
+    }
+
+    document.getElementById("boardTabs").addEventListener("click", (e) => {
+      const btn = e.target.closest("button[data-board]");
+      if (!btn) return;
+      selectedBoard = btn.dataset.board;
+      document.querySelectorAll("#boardTabs button").forEach((b) => b.classList.toggle("active", b === btn));
+      render();
+    });
+
+    document.getElementById("modeSelect").addEventListener("change", (e) => {
+      lockMode = e.target.value;
+      render();
+    });
+
+    fetch(`./data.json?t=${Date.now()}`)
+      .then((r) => {
+        if (!r.ok) throw new Error("Failed to load data.json");
+        return r.json();
+      })
+      .then((data) => {
+        allIpos = data.ipos || [];
+        document.getElementById("updated").textContent =
+          `Last updated: ${data.updatedAtIST} IST · ${allIpos.length} active/upcoming IPOs`;
+        render();
+      })
+      .catch((err) => {
+        document.getElementById("updated").textContent = "Could not load IPO data yet.";
+        document.getElementById("app").innerHTML = `<div class="empty">${esc(err.message)}</div>`;
+      });
+  </script>
+</body>
+</html>
