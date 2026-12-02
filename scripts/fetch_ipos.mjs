@@ -1,12 +1,18 @@
 import { mkdir, writeFile } from "node:fs/promises";
 
-const API_URL = "https://www.ipoguru.in/api/v2/ipos";
-const API_KEY = process.env.IPO_KEY;
+const IPOS_URL = "https://www.ipoguru.in/api/v2/ipos";
+const GMP_URL = "https://www.ipoguru.in/api/v2/gmp";
+const API_KEY = process.env.IPO_KEY || process.env.IPOGURU_KEY;
 
 if (!API_KEY) {
   console.error("Missing IPO_KEY environment variable.");
   process.exit(1);
 }
+
+const headers = {
+  "X-API-KEY": API_KEY,
+  Accept: "application/json",
+};
 
 const cleanDate = (d) => (d ? String(d).slice(0, 10) : null);
 
@@ -16,25 +22,59 @@ function addDays(isoDate, days) {
   return dt.toISOString().slice(0, 10);
 }
 
+function parseNum(val) {
+  if (val === null || val === undefined || val === "") return null;
+  const cleaned = String(val).replace(/[₹%,+\s]/g, "");
+  if (cleaned === "" || cleaned === "--" || cleaned === "-") return null;
+  const n = Number(cleaned);
+  return Number.isFinite(n) ? n : null;
+}
+
+function extractGmp(gmpObj, priceMax) {
+  if (!gmpObj || typeof gmpObj !== "object") {
+    return { gmpPrice: null, gmpPercent: null };
+  }
+  const gmpPrice = parseNum(
+    gmpObj.price ?? gmpObj.gmp ?? gmpObj.value ?? gmpObj.amount
+  );
+  let gmpPercent = parseNum(
+    gmpObj.percentage ?? gmpObj.percent ?? gmpObj.gain_percent
+  );
+  if (gmpPercent === null && gmpPrice !== null && priceMax > 0) {
+    gmpPercent = Number(((gmpPrice / priceMax) * 100).toFixed(1));
+  }
+  return { gmpPrice, gmpPercent };
+}
+
 const todayIST = new Intl.DateTimeFormat("en-CA", {
   timeZone: "Asia/Kolkata",
 }).format(new Date());
 
-const res = await fetch(API_URL, {
-  headers: {
-    "X-API-KEY": API_KEY,
-    Accept: "application/json",
-  },
-});
-
+const res = await fetch(IPOS_URL, { headers });
 if (!res.ok) {
   const body = await res.text();
-  console.error(`IPO Guru API error (${res.status}): ${body}`);
+  console.error(`IPO Guru /ipos error (${res.status}): ${body}`);
   process.exit(1);
 }
 
 const payload = await res.json();
 const rawIpos = Array.isArray(payload.data) ? payload.data : [];
+
+// Optional fallback: fetch /api/v2/gmp if any live IPO lacks nested GMP
+let gmpMap = new Map();
+const hasNestedGmp = rawIpos.some(
+  (i) => i.gmp && (i.gmp.price !== undefined || i.gmp.percentage !== undefined)
+);
+if (!hasNestedGmp) {
+  const gmpRes = await fetch(GMP_URL, { headers });
+  if (gmpRes.ok) {
+    const gmpPayload = await gmpRes.json();
+    const gmpRows = Array.isArray(gmpPayload.data) ? gmpPayload.data : [];
+    for (const row of gmpRows) {
+      if (row.slug) gmpMap.set(row.slug, row.gmp || row);
+    }
+  }
+}
 
 const activeIpos = rawIpos
   .filter((ipo) => !ipo.dates_tba && ipo.close_date)
@@ -45,26 +85,25 @@ const activeIpos = rawIpos
     const refundDate = cleanDate(ipo.refund_date);
     const listingDate = cleanDate(ipo.listing_date);
 
-    // Safe lock-end defaults to listing_date (buffer against slow bank UPI release)
-    const safeUnblockDate =
+    // Tight unblock = refund_date (T+2); Safe unblock = listing_date (T+3)
+    const refundUnblockDate =
+      refundDate ||
+      (allotmentDate ? addDays(allotmentDate, 1) : addDays(closeDate, 3));
+
+    const listingUnblockDate =
       listingDate ||
-      refundDate ||
-      (allotmentDate ? addDays(allotmentDate, 2) : addDays(closeDate, 5));
+      (refundDate ? addDays(refundDate, 1) : addDays(closeDate, 4));
 
-    const tightUnblockDate =
-      refundDate ||
-      (allotmentDate ? addDays(allotmentDate, 1) : safeUnblockDate);
-
+    const priceMax = parseNum(ipo.price_max) || 0;
+    const lotSize = parseNum(ipo.lot_size);
     const minInvestment =
-      Number(ipo.min_investment) ||
-      (ipo.lot_size && ipo.price_max
-        ? Number(ipo.lot_size) * Number(ipo.price_max)
-        : 0);
+      parseNum(ipo.min_investment) ||
+      (lotSize && priceMax ? Math.round(lotSize * priceMax) : 0);
 
-    const gmpObj = ipo.gmp && typeof ipo.gmp === "object" ? ipo.gmp : null;
-    const gmpValue = gmpObj?.gmp ?? gmpObj?.value ?? gmpObj?.amount ?? null;
-    const gmpPercent =
-      gmpObj?.gain_percent ?? gmpObj?.est_gain_percent ?? gmpObj?.percent ?? null;
+    const gmpSource = ipo.gmp || gmpMap.get(ipo.slug) || null;
+    const { gmpPrice, gmpPercent } = extractGmp(gmpSource, priceMax);
+    const estProfit =
+      gmpPrice !== null && lotSize ? Math.round(gmpPrice * lotSize) : null;
 
     return {
       slug: ipo.slug,
@@ -76,19 +115,24 @@ const activeIpos = rawIpos
       allotmentDate,
       refundDate,
       listingDate,
-      safeUnblockDate,
-      tightUnblockDate,
-      priceBand: ipo.price_band || (ipo.price_max ? `₹${ipo.price_max}` : "TBA"),
-      lotSize: ipo.lot_size || null,
+      refundUnblockDate,
+      listingUnblockDate,
+      priceBand: ipo.price_band || (priceMax ? `₹${priceMax}` : "TBA"),
+      lotSize,
       minInvestment,
-      gmpValue,
+      gmpPrice,
       gmpPercent,
+      estProfit,
       webUrl: ipo.web_url || "https://www.ipoguru.in",
     };
   })
-  // Keep IPOs whose funds are still locked today or opening in the future
-  .filter((ipo) => ipo.safeUnblockDate >= todayIST)
+  // Keep only IPOs you can still apply to (closing today or later)
+  .filter((ipo) => ipo.closeDate >= todayIST)
   .sort((a, b) => a.closeDate.localeCompare(b.closeDate));
+
+if (rawIpos.length > 0) {
+  console.log("Sample raw GMP object:", JSON.stringify(rawIpos[0].gmp));
+}
 
 const output = {
   updatedAtIST: new Date().toLocaleString("en-IN", {
@@ -103,4 +147,4 @@ const output = {
 
 await mkdir("public", { recursive: true });
 await writeFile("public/data.json", JSON.stringify(output, null, 2), "utf8");
-console.log(`Saved ${activeIpos.length} active/upcoming IPOs to public/data.json`);
+console.log(`Saved ${activeIpos.length} open/upcoming IPOs to public/data.json`);
