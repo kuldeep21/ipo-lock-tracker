@@ -4,12 +4,12 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0f172a" />
-  <title>Indian IPO Lock-In Groups</title>
+  <title>₹15k Indian IPO Rotation Groups</title>
   <style>
     :root {
       --bg: #0f172a; --card: #1e293b; --muted: #94a3b8;
       --text: #f8fafc; --accent: #38bdf8; --warn: #f59e0b;
-      --ok: #22c55e; --border: #334155;
+      --ok: #22c55e; --bad: #ef4444; --border: #334155;
     }
     * { box-sizing: border-box; }
     body {
@@ -18,82 +18,97 @@
     }
     .wrap { max-width: 860px; margin: 0 auto; padding: 16px; }
     h1 { font-size: 1.35rem; margin: 0 0 4px; }
-    .sub { color: var(--muted); font-size: 0.85rem; margin-bottom: 16px; }
+    .sub { color: var(--muted); font-size: 0.84rem; margin-bottom: 14px; }
     .controls {
       display: flex; flex-wrap: wrap; gap: 8px;
-      margin-bottom: 18px; align-items: center; justify-content: space-between;
+      margin-bottom: 16px; align-items: center; justify-content: space-between;
     }
-    .tabs { display: flex; gap: 6px; }
+    .tabs { display: flex; gap: 6px; flex-wrap: wrap; }
     button, select {
       background: var(--card); color: var(--text); border: 1px solid var(--border);
-      padding: 7px 12px; border-radius: 8px; font-size: 0.85rem; cursor: pointer;
+      padding: 7px 12px; border-radius: 8px; font-size: 0.84rem; cursor: pointer;
     }
     button.active { background: var(--accent); color: #0f172a; border-color: var(--accent); font-weight: 600; }
+    .plan-bar {
+      background: #172554; border: 1px solid #1d4ed8; border-radius: 10px;
+      padding: 10px 14px; margin-bottom: 16px; font-size: 0.85rem;
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px;
+    }
     .group {
       background: var(--card); border: 1px solid var(--border);
       border-radius: 12px; padding: 14px; margin-bottom: 16px;
     }
     .group-head {
-      display: flex; flex-wrap: wrap; justify-content: space-between;
-      gap: 8px; border-bottom: 1px solid var(--border); padding-bottom: 10px; margin-bottom: 12px;
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start;
+      gap: 8px; border-bottom: 1px solid var(--border); padding-bottom: 10px; margin-bottom: 10px;
     }
     .group-title { font-weight: 700; font-size: 1rem; }
     .pill {
-      display: inline-block; font-size: 0.75rem; padding: 2px 8px;
+      display: inline-block; font-size: 0.74rem; padding: 2px 8px;
       border-radius: 999px; background: #0f172a; border: 1px solid var(--border);
     }
-    .pill.peak { border-color: var(--warn); color: var(--warn); font-weight: 600; }
-    .pill.open { border-color: var(--ok); color: var(--ok); }
-    .ipo { padding: 10px 0; border-bottom: 1px dashed var(--border); }
-    .ipo:last-child { border-bottom: none; padding-bottom: 0; }
-    .ipo-top { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-    .ipo-name { font-weight: 600; color: var(--accent); text-decoration: none; }
-    .ipo-meta { font-size: 0.82rem; color: var(--muted); margin-top: 4px; display: flex; flex-wrap: wrap; gap: 10px; }
-    .track {
-      position: relative; height: 10px; background: #0f172a;
-      border-radius: 999px; margin-top: 8px; overflow: hidden;
+    .pill.ok { border-color: var(--ok); color: var(--ok); font-weight: 600; }
+    .pill.warn { border-color: var(--warn); color: var(--warn); font-weight: 600; }
+    .pill.bad { border-color: var(--bad); color: var(--bad); font-weight: 600; }
+    .ipo {
+      padding: 10px; border-radius: 8px; margin-bottom: 8px;
+      border: 1px solid transparent; background: rgba(15, 23, 42, 0.45);
     }
-    .bar {
-      position: absolute; top: 0; bottom: 0; border-radius: 999px;
-      background: linear-gradient(90deg, #38bdf8, #818cf8);
+    .ipo:last-child { margin-bottom: 0; }
+    .ipo.picked { border-color: var(--ok); background: rgba(34, 197, 94, 0.08); }
+    .ipo.dimmed { opacity: 0.48; }
+    .ipo-top { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .ipo-name { font-weight: 600; color: var(--accent); text-decoration: none; }
+    .ipo-meta { font-size: 0.82rem; color: var(--muted); margin-top: 5px; display: flex; flex-wrap: wrap; gap: 10px; }
+    .gmp-pos { color: var(--ok); font-weight: 600; }
+    .gmp-neg { color: var(--bad); font-weight: 600; }
+    .gmp-zero { color: var(--muted); }
+    .pick-btn { padding: 4px 10px; font-size: 0.78rem; }
+    .pick-btn.selected { background: var(--ok); color: #052e16; border-color: var(--ok); font-weight: 700; }
+    .skipped {
+      margin-top: 10px; padding: 8px 10px; border-radius: 8px;
+      background: rgba(245, 158, 11, 0.08); border: 1px dashed var(--warn);
+      font-size: 0.8rem; color: #fde68a;
     }
     .empty { text-align: center; color: var(--muted); padding: 40px 12px; }
     footer {
-      text-align: center; color: var(--muted); font-size: 0.8rem;
-      margin: 28px 0 12px;
+      text-align: center; color: var(--muted); font-size: 0.8rem; margin: 26px 0 12px;
     }
     footer a { color: var(--accent); }
   </style>
 </head>
 <body>
   <div class="wrap">
-    <h1>Indian IPO Capital Lock-In Groups</h1>
+    <h1>₹15,000 IPO Rotation Groups</h1>
     <div id="updated" class="sub">Loading latest IPO schedule...</div>
 
     <div class="controls">
       <div class="tabs" id="boardTabs">
-        <button data-board="All" class="active">All</button>
-        <button data-board="Mainboard">Mainboard</button>
-        <button data-board="SME">SME</button>
+        <button data-board="Mainboard" class="active">Mainboard (~₹15k)</button>
+        <button data-board="SME">SME (₹1L+)</button>
+        <button data-board="All">All</button>
       </div>
       <select id="modeSelect" aria-label="Unblock date mode">
-        <option value="safe">Lock until: Listing Date (Safe)</option>
-        <option value="tight">Lock until: Refund Date (Tight)</option>
+        <option value="refund">Unlock on: Refund Date (T+2)</option>
+        <option value="listing">Unlock on: Listing Date (T+3 Safe)</option>
       </select>
     </div>
 
+    <div id="planBar" class="plan-bar" style="display:none"></div>
     <div id="app"></div>
 
     <footer>
-      Money blocked inside a group cannot be reused for overlapping IPOs in that group.
-      Funds free up cleanly before the next group.<br />
+      Pick <strong>1 IPO per group</strong> with ₹15,000. Once that IPO's funds unblock,
+      move the same ₹15,000 into the next group.<br />
+      <a href="https://www.ipoguru.in" target="_blank" rel="noopener">Data by IPO Guru</a>
     </footer>
   </div>
 
   <script>
     let allIpos = [];
-    let selectedBoard = "All";
-    let lockMode = "safe";
+    let selectedBoard = "Mainboard";
+    let lockMode = "refund";
+    let pickedSlugs = [];
 
     const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (m) =>
       ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m])
@@ -109,50 +124,73 @@
 
     const fmtINR = (n) => (n ? "₹" + Number(n).toLocaleString("en-IN") : "TBA");
 
-    const diffDays = (a, b) =>
-      Math.round((new Date(b + "T00:00:00Z") - new Date(a + "T00:00:00Z")) / 86400000);
-
-    function groupIpos(items) {
-      const enriched = items
+    // Capital-cycle wave grouping: never chains endlessly.
+    // Anchors each group on the earliest unblock date (or your picked IPO's unblock date).
+    function buildCycles(items) {
+      let remaining = items
         .map((ipo) => ({
           ...ipo,
           lockStart: ipo.closeDate,
-          lockEnd: lockMode === "safe" ? ipo.safeUnblockDate : ipo.tightUnblockDate,
+          lockEnd: lockMode === "refund" ? ipo.refundUnblockDate : ipo.listingUnblockDate,
         }))
         .sort((a, b) => a.lockStart.localeCompare(b.lockStart) || a.lockEnd.localeCompare(b.lockEnd));
 
-      const groups = [];
-      for (const ipo of enriched) {
-        const last = groups[groups.length - 1];
-        if (last && ipo.lockStart <= last.end) {
-          last.ipos.push(ipo);
-          if (ipo.lockEnd > last.end) last.end = ipo.lockEnd;
-        } else {
-          groups.push({ start: ipo.lockStart, end: ipo.lockEnd, ipos: [ipo] });
+      const pickedSet = new Set(pickedSlugs);
+      const validPicked = [];
+      const cycles = [];
+
+      while (remaining.length > 0) {
+        let minUnlock = remaining[0].lockEnd;
+        for (const ipo of remaining) {
+          if (ipo.lockEnd < minUnlock) minUnlock = ipo.lockEnd;
         }
+
+        // Every IPO closing on or before minUnlock competes with the earliest slot in this cycle
+        const groupIpos = remaining.filter((ipo) => ipo.lockStart <= minUnlock);
+        remaining = remaining.filter((ipo) => ipo.lockStart > minUnlock);
+
+        const picked = groupIpos.find((ipo) => pickedSet.has(ipo.slug)) || null;
+        let skippedByPick = [];
+
+        if (picked) {
+          validPicked.push(picked.slug);
+          // Any later IPO closing before your picked IPO unlocks is skipped for this ₹15k slot
+          skippedByPick = remaining.filter((ipo) => ipo.lockStart <= picked.lockEnd);
+          remaining = remaining.filter((ipo) => ipo.lockStart > picked.lockEnd);
+        }
+
+        // Sort IPOs inside each group by highest GMP % first, then close date
+        groupIpos.sort((a, b) => {
+          const ga = a.gmpPercent ?? -999;
+          const gb = b.gmpPercent ?? -999;
+          if (gb !== ga) return gb - ga;
+          return a.lockStart.localeCompare(b.lockStart);
+        });
+
+        cycles.push({
+          earliestClose: groupIpos.reduce((m, i) => (i.lockStart < m ? i.lockStart : m), groupIpos[0].lockStart),
+          earliestUnlock: minUnlock,
+          ipos: groupIpos,
+          picked,
+          skippedByPick,
+        });
       }
 
-      // Sweep-line to find peak simultaneous capital locked on any single day
-      for (const g of groups) {
-        const events = [];
-        for (const ipo of g.ipos) {
-          events.push({ date: ipo.lockStart, delta: ipo.minInvestment || 0, count: 1 });
-          events.push({ date: ipo.lockEnd, delta: -(ipo.minInvestment || 0), count: -1 });
-        }
-        // Process starts (+1) before ends (-1) on the same date to stay conservative
-        events.sort((a, b) => a.date.localeCompare(b.date) || b.count - a.count);
+      pickedSlugs = validPicked;
+      return cycles;
+    }
 
-        let curCap = 0, peakCap = 0, curCnt = 0, peakCnt = 0;
-        for (const e of events) {
-          curCap += e.delta;
-          curCnt += e.count;
-          if (curCap > peakCap) peakCap = curCap;
-          if (curCnt > peakCnt) peakCnt = curCnt;
-        }
-        g.peakCapital = peakCap;
-        g.peakConcurrent = peakCnt;
+    function formatGmpHtml(ipo) {
+      if (ipo.gmpPrice === null || ipo.gmpPrice === undefined) {
+        return `<span class="gmp-zero">GMP: Not quoting yet</span>`;
       }
-      return groups;
+      const cls = ipo.gmpPrice > 0 ? "gmp-pos" : ipo.gmpPrice < 0 ? "gmp-neg" : "gmp-zero";
+      const sign = ipo.gmpPrice > 0 ? "+" : "";
+      const pct = ipo.gmpPercent !== null ? ` (${sign}${ipo.gmpPercent}%)` : "";
+      const profit = ipo.estProfit !== null
+        ? ` · Est. Profit: ${ipo.estProfit > 0 ? "+" : ""}${fmtINR(ipo.estProfit)}`
+        : "";
+      return `<span class="${cls}">GMP: ₹${esc(ipo.gmpPrice)}${esc(pct)}${esc(profit)}</span>`;
     }
 
     function render() {
@@ -160,63 +198,105 @@
         ? allIpos
         : allIpos.filter((i) => i.type.toLowerCase() === selectedBoard.toLowerCase());
 
-      const groups = groupIpos(filtered);
+      const cycles = buildCycles(filtered);
       const container = document.getElementById("app");
+      const planBar = document.getElementById("planBar");
 
-      if (!groups.length) {
-        container.innerHTML = `<div class="empty">No active or upcoming ${esc(selectedBoard)} IPOs scheduled right now.</div>`;
+      if (pickedSlugs.length > 0) {
+        const pickedNames = cycles.filter((c) => c.picked).map((c, idx) =>
+          `<strong>G${idx + 1}:</strong> ${esc(c.picked.name)} (free after ${fmtDate(c.picked.lockEnd)})`
+        );
+        planBar.style.display = "flex";
+        planBar.innerHTML = `
+          <div>Your ₹15k rotation (${pickedSlugs.length} IPOs): ${pickedNames.join(" → ")}</div>
+          <button id="clearPicksBtn">Reset Picks</button>
+        `;
+        document.getElementById("clearPicksBtn").onclick = () => {
+          pickedSlugs = [];
+          render();
+        };
+      } else {
+        planBar.style.display = "none";
+      }
+
+      if (!cycles.length) {
+        container.innerHTML = `<div class="empty">No open or upcoming ${esc(selectedBoard)} IPOs scheduled right now.</div>`;
         return;
       }
 
-      container.innerHTML = groups.map((g, idx) => {
-        const spanDays = Math.max(1, diffDays(g.start, g.end) + 1);
-        const rows = g.ipos.map((ipo) => {
-          const leftPct = (diffDays(g.start, ipo.lockStart) / spanDays) * 100;
-          const widthPct = Math.max(6, ((diffDays(ipo.lockStart, ipo.lockEnd) + 1) / spanDays) * 100);
-          const gmpText = ipo.gmpValue !== null
-            ? `GMP: ₹${esc(ipo.gmpValue)}${ipo.gmpPercent !== null ? ` (${esc(ipo.gmpPercent)}%)` : ""}`
-            : "";
+      container.innerHTML = cycles.map((g, idx) => {
+        const groupSlugs = g.ipos.map((i) => i.slug).join(",");
+        const unlockLabel = g.picked
+          ? `Your pick unlocks ${fmtDate(g.picked.lockEnd)}`
+          : `Earliest unlock: ${fmtDate(g.earliestUnlock)}`;
 
+        const rows = g.ipos.map((ipo) => {
+          const isPicked = g.picked && g.picked.slug === ipo.slug;
+          const isDimmed = g.picked && !isPicked;
           return `
-            <div class="ipo">
+            <div class="ipo ${isPicked ? "picked" : ""} ${isDimmed ? "dimmed" : ""}">
               <div class="ipo-top">
-                <a class="ipo-name" href="${esc(ipo.webUrl)}" target="_blank" rel="noopener">${esc(ipo.name)}</a>
                 <div>
-                  <span class="pill">${esc(ipo.type)}</span>
-                  ${ipo.status === "Open" ? `<span class="pill open">Open</span>` : `<span class="pill">${esc(ipo.status)}</span>`}
+                  <a class="ipo-name" href="${esc(ipo.webUrl)}" target="_blank" rel="noopener">${esc(ipo.name)}</a>
+                  <span class="pill" style="margin-left:6px">${esc(ipo.type)}</span>
+                  ${ipo.status === "Open" ? `<span class="pill ok">Open</span>` : `<span class="pill">${esc(ipo.status)}</span>`}
                 </div>
+                <button class="pick-btn ${isPicked ? "selected" : ""}"
+                  data-slug="${esc(ipo.slug)}" data-group="${esc(groupSlugs)}">
+                  ${isPicked ? "✓ Picked" : "Pick for ₹15k"}
+                </button>
               </div>
               <div class="ipo-meta">
                 <span>Apply: ${fmtDate(ipo.openDate)} – <strong>${fmtDate(ipo.closeDate)}</strong></span>
-                <span>Unblock: <strong>${fmtDate(ipo.lockEnd)}</strong></span>
-                <span>Min: <strong>${fmtINR(ipo.minInvestment)}</strong></span>
-                ${ipo.lotSize ? `<span>Lot: ${esc(ipo.lotSize)} (${esc(ipo.priceBand)})</span>` : ""}
-                ${gmpText ? `<span>${gmpText}</span>` : ""}
-              </div>
-              <div class="track" title="Lock window: ${fmtDate(ipo.lockStart)} to ${fmtDate(ipo.lockEnd)}">
-                <div class="bar" style="left:${leftPct.toFixed(1)}%;width:${Math.min(100 - leftPct, widthPct).toFixed(1)}%"></div>
+                <span>Unlocks: <strong>${fmtDate(ipo.lockEnd)}</strong></span>
+                <span>1 Lot: <strong>${fmtINR(ipo.minInvestment)}</strong></span>
+                ${formatGmpHtml(ipo)}
               </div>
             </div>`;
         }).join("");
+
+        const skippedHtml = g.skippedByPick.length
+          ? `<div class="skipped">
+               Skipped while ₹15k is locked in <strong>${esc(g.picked.name)}</strong> (until ${fmtDate(g.picked.lockEnd)}):
+               ${g.skippedByPick.map((s) => `${esc(s.name)} (closes ${fmtDate(s.closeDate)})`).join(", ")}
+             </div>`
+          : "";
 
         return `
           <section class="group">
             <div class="group-head">
               <div>
-                <div class="group-title">Group ${idx + 1} · ${fmtDate(g.start)} – ${fmtDate(g.end)}</div>
-                <div class="sub" style="margin:2px 0 0">${g.ipos.length} IPO${g.ipos.length > 1 ? "s" : ""} · Max ${g.peakConcurrent} locked at once</div>
+                <div class="group-title">Group ${idx + 1} · Pick 1 IPO</div>
+                <div class="sub" style="margin:2px 0 0">
+                  ${g.ipos.length} competing IPO${g.ipos.length > 1 ? "s" : ""} · ${unlockLabel}
+                </div>
               </div>
-              <div class="pill peak">Peak Capital: ${fmtINR(g.peakCapital)}</div>
+              <span class="pill ${g.picked ? "ok" : "warn"}">
+                ${g.picked ? "1 Selected" : "Choose 1 of " + g.ipos.length}
+              </span>
             </div>
             ${rows}
+            ${skippedHtml}
           </section>`;
       }).join("");
     }
+
+    document.getElementById("app").addEventListener("click", (e) => {
+      const btn = e.target.closest("button.pick-btn");
+      if (!btn) return;
+      const slug = btn.dataset.slug;
+      const groupSlugs = new Set(btn.dataset.group.split(","));
+      const wasPicked = pickedSlugs.includes(slug);
+      pickedSlugs = pickedSlugs.filter((s) => !groupSlugs.has(s));
+      if (!wasPicked) pickedSlugs.push(slug);
+      render();
+    });
 
     document.getElementById("boardTabs").addEventListener("click", (e) => {
       const btn = e.target.closest("button[data-board]");
       if (!btn) return;
       selectedBoard = btn.dataset.board;
+      pickedSlugs = [];
       document.querySelectorAll("#boardTabs button").forEach((b) => b.classList.toggle("active", b === btn));
       render();
     });
@@ -234,7 +314,7 @@
       .then((data) => {
         allIpos = data.ipos || [];
         document.getElementById("updated").textContent =
-          `Last updated: ${data.updatedAtIST} IST · ${allIpos.length} active/upcoming IPOs`;
+          `Last updated: ${data.updatedAtIST} IST · ${allIpos.length} open/upcoming IPOs`;
         render();
       })
       .catch((err) => {
