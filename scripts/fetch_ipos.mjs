@@ -30,6 +30,14 @@ function parseNum(val) {
   return Number.isFinite(n) ? n : null;
 }
 
+function parseIssueSizeCr(val) {
+  if (val === null || val === undefined || val === "") return null;
+  const matches = String(val).replace(/,/g, "").match(/\d+(\.\d+)?/g);
+  if (!matches) return null;
+  const n = Number(matches[matches.length - 1]);
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
 function extractGmp(gmpObj, priceMax) {
   if (!gmpObj || typeof gmpObj !== "object") {
     return { gmpPrice: null, gmpPercent: null };
@@ -46,6 +54,57 @@ function extractGmp(gmpObj, priceMax) {
   return { gmpPrice, gmpPercent };
 }
 
+function computeCategoryStats(type, issueSizeCr, priceMax, lotSize) {
+  if (!priceMax || !lotSize) {
+    return { sHni: null, bHni: null, reservedApps: null };
+  }
+
+  const isSME = String(type || "").toLowerCase() === "sme";
+  const oneLotCost = lotSize * priceMax;
+
+  // Mainboard retail min = 1 lot; SME individual min = 2 lots (> ₹2L)
+  const retailMinLots = isSME && oneLotCost < 200000 ? 2 : 1;
+  const retailMinQty = retailMinLots * lotSize;
+
+  // sHNI: first lot multiple strictly exceeding ₹2,00,000 (min 3 lots on SME)
+  const sHniLots = isSME
+    ? Math.max(3, Math.floor(200000 / oneLotCost) + 1)
+    : Math.floor(200000 / oneLotCost) + 1;
+  const sHniQty = sHniLots * lotSize;
+  const sHniAmount = Math.round(sHniLots * oneLotCost);
+
+  // bHNI: first lot multiple strictly exceeding ₹10,00,000
+  const bHniLots = Math.max(
+    sHniLots + 1,
+    Math.floor(1000000 / oneLotCost) + 1
+  );
+  const bHniQty = bHniLots * lotSize;
+  const bHniAmount = Math.round(bHniLots * oneLotCost);
+
+  let reservedApps = null;
+  if (issueSizeCr && issueSizeCr > 0) {
+    const totalShares = (issueSizeCr * 10000000) / priceMax;
+    // Deduct ~5% typical market-maker portion on SME to approximate net issue
+    const netShares = isSME ? totalShares * 0.95 : totalShares;
+
+    // Under SEBI Reg 49(4A), both sHNI (5%) and bHNI (10%) max allottees
+    // divide by the minimum NII allotment size (sHniQty)
+    reservedApps = {
+      retail35: Math.floor((netShares * 0.35) / retailMinQty),
+      retail10: Math.floor((netShares * 0.10) / retailMinQty),
+      sHni: Math.floor((netShares * 0.05) / sHniQty),
+      bHni: Math.floor((netShares * 0.10) / sHniQty),
+      isEstimate: true,
+    };
+  }
+
+  return {
+    sHni: { lots: sHniLots, qty: sHniQty, amount: sHniAmount },
+    bHni: { lots: bHniLots, qty: bHniQty, amount: bHniAmount },
+    reservedApps,
+  };
+}
+
 const todayIST = new Intl.DateTimeFormat("en-CA", {
   timeZone: "Asia/Kolkata",
 }).format(new Date());
@@ -60,7 +119,6 @@ if (!res.ok) {
 const payload = await res.json();
 const rawIpos = Array.isArray(payload.data) ? payload.data : [];
 
-// Optional fallback: fetch /api/v2/gmp if any live IPO lacks nested GMP
 let gmpMap = new Map();
 const hasNestedGmp = rawIpos.some(
   (i) => i.gmp && (i.gmp.price !== undefined || i.gmp.percentage !== undefined)
@@ -85,7 +143,6 @@ const activeIpos = rawIpos
     const refundDate = cleanDate(ipo.refund_date);
     const listingDate = cleanDate(ipo.listing_date);
 
-    // Tight unblock = refund_date (T+2); Safe unblock = listing_date (T+3)
     const refundUnblockDate =
       refundDate ||
       (allotmentDate ? addDays(allotmentDate, 1) : addDays(closeDate, 3));
@@ -100,10 +157,20 @@ const activeIpos = rawIpos
       parseNum(ipo.min_investment) ||
       (lotSize && priceMax ? Math.round(lotSize * priceMax) : 0);
 
+    const issueSizeCr = parseIssueSizeCr(ipo.issue_size);
+    const issueSizeRaw = ipo.issue_size ? String(ipo.issue_size).trim() : null;
+
     const gmpSource = ipo.gmp || gmpMap.get(ipo.slug) || null;
     const { gmpPrice, gmpPercent } = extractGmp(gmpSource, priceMax);
     const estProfit =
       gmpPrice !== null && lotSize ? Math.round(gmpPrice * lotSize) : null;
+
+    const { sHni, bHni, reservedApps } = computeCategoryStats(
+      ipo.type,
+      issueSizeCr,
+      priceMax,
+      lotSize
+    );
 
     return {
       slug: ipo.slug,
@@ -118,21 +185,23 @@ const activeIpos = rawIpos
       refundUnblockDate,
       listingUnblockDate,
       priceBand: ipo.price_band || (priceMax ? `₹${priceMax}` : "TBA"),
+      priceMax,
       lotSize,
       minInvestment,
+      issueSizeCr,
+      issueSizeRaw,
+      sHni,
+      bHni,
+      reservedApps,
       gmpPrice,
       gmpPercent,
       estProfit,
+      subscriptionTotal: ipo.subscription_total || null,
       webUrl: ipo.web_url || "https://www.ipoguru.in",
     };
   })
-  // Keep only IPOs you can still apply to (closing today or later)
   .filter((ipo) => ipo.closeDate >= todayIST)
   .sort((a, b) => a.closeDate.localeCompare(b.closeDate));
-
-if (rawIpos.length > 0) {
-  console.log("Sample raw GMP object:", JSON.stringify(rawIpos[0].gmp));
-}
 
 const output = {
   updatedAtIST: new Date().toLocaleString("en-IN", {
