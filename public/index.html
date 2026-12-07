@@ -15,6 +15,7 @@
     body {
       margin: 0; font-family: system-ui, -apple-system, sans-serif;
       background: var(--bg); color: var(--text); line-height: 1.45;
+      padding-bottom: 84px;
     }
     .wrap { max-width: 900px; margin: 0 auto; padding: 16px; }
     h1 { font-size: 1.35rem; margin: 0 0 4px; }
@@ -28,11 +29,24 @@
       background: var(--card); color: var(--text); border: 1px solid var(--border);
       padding: 7px 12px; border-radius: 8px; font-size: 0.84rem; cursor: pointer;
     }
+    button:disabled { cursor: not-allowed; opacity: 0.65; }
     button.active { background: var(--accent); color: #0f172a; border-color: var(--accent); font-weight: 600; }
     .plan-bar {
       background: #172554; border: 1px solid #1d4ed8; border-radius: 10px;
       padding: 10px 14px; margin-bottom: 16px; font-size: 0.85rem;
       display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px;
+    }
+    .plan-bar.saved { background: rgba(20, 83, 45, 0.35); border-color: var(--ok); }
+    .plan-bar.unsaved { background: rgba(120, 53, 15, 0.35); border-color: var(--warn); }
+    .closed-locks {
+      background: rgba(245, 158, 11, 0.08); border: 1px solid var(--warn);
+      border-radius: 12px; padding: 12px 14px; margin-bottom: 16px;
+    }
+    .closed-locks-title { font-weight: 700; font-size: 0.92rem; color: #fde68a; margin-bottom: 8px; }
+    .closed-lock-item {
+      display: flex; justify-content: space-between; align-items: center;
+      gap: 8px; flex-wrap: wrap; font-size: 0.84rem; padding: 6px 0;
+      border-top: 1px dashed rgba(245, 158, 11, 0.35);
     }
     .group {
       background: var(--card); border: 1px solid var(--border);
@@ -50,13 +64,25 @@
     .pill.ok { border-color: var(--ok); color: var(--ok); font-weight: 600; }
     .pill.warn { border-color: var(--warn); color: var(--warn); font-weight: 600; }
     .pill.bad { border-color: var(--bad); color: var(--bad); font-weight: 600; }
+    .pill.locked { border-color: #64748b; color: #cbd5e1; background: #1e293b; }
     .ipo {
       padding: 12px; border-radius: 8px; margin-bottom: 10px;
       border: 1px solid transparent; background: rgba(15, 23, 42, 0.5);
+      transition: opacity 0.2s ease, filter 0.2s ease;
     }
     .ipo:last-child { margin-bottom: 0; }
-    .ipo.picked { border-color: var(--ok); background: rgba(34, 197, 94, 0.08); }
-    .ipo.dimmed { opacity: 0.48; }
+    .ipo.picked { border-color: var(--ok); background: rgba(34, 197, 94, 0.09); }
+    .ipo.blocked {
+      opacity: 0.42;
+      filter: grayscale(85%);
+      border-color: #334155;
+      background: rgba(15, 23, 42, 0.35);
+    }
+    .lock-banner {
+      margin-top: 8px; padding: 6px 9px; border-radius: 6px;
+      background: rgba(100, 116, 139, 0.22); border: 1px solid #475569;
+      font-size: 0.78rem; color: #e2e8f0;
+    }
     .ipo-top { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; align-items: center; }
     .ipo-name { font-weight: 600; color: var(--accent); text-decoration: none; }
     .ipo-meta {
@@ -84,12 +110,25 @@
     .gmp-pos { color: var(--ok); font-weight: 600; }
     .gmp-neg { color: var(--bad); font-weight: 600; }
     .gmp-zero { color: var(--muted); }
-    .pick-btn { padding: 4px 10px; font-size: 0.78rem; }
+    .pick-btn { padding: 5px 11px; font-size: 0.78rem; }
     .pick-btn.selected { background: var(--ok); color: #052e16; border-color: var(--ok); font-weight: 700; }
-    .skipped {
-      margin-top: 10px; padding: 8px 10px; border-radius: 8px;
-      background: rgba(245, 158, 11, 0.08); border: 1px dashed var(--warn);
-      font-size: 0.8rem; color: #fde68a;
+    .pick-btn.blocked-btn { background: #1e293b; color: #94a3b8; border-color: #475569; }
+    .save-dock {
+      position: fixed; left: 0; right: 0; bottom: 0; z-index: 50;
+      background: rgba(15, 23, 42, 0.96); backdrop-filter: blur(8px);
+      border-top: 1px solid var(--border); padding: 10px 16px;
+    }
+    .save-dock-inner {
+      max-width: 900px; margin: 0 auto;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .save-msg { font-size: 0.85rem; }
+    .save-actions { display: flex; gap: 8px; }
+    .btn-save {
+      background: var(--ok); color: #052e16; border-color: var(--ok); font-weight: 700;
+    }
+    .btn-danger {
+      background: transparent; color: #fca5a5; border-color: #7f1d1d;
     }
     .empty { text-align: center; color: var(--muted); padding: 40px 12px; }
     footer {
@@ -116,21 +155,31 @@
     </div>
 
     <div id="planBar" class="plan-bar" style="display:none"></div>
+    <div id="closedLocks"></div>
     <div id="app"></div>
 
     <footer>
-      Pick <strong>1 IPO per group</strong> with ₹15,000. Reserved application counts are estimated from IPO Size
-      using SEBI's standard 35% Retail / 5% sHNI / 10% bHNI split (tap <em>35%</em> on any card to switch to 10% Retail).<br />
+      Pick an IPO and tap <strong>Save Plan</strong>. Conflicting open IPOs stay greyed out even after reload until your funds unlock.<br />
       <a href="https://www.ipoguru.in" target="_blank" rel="noopener">Data by IPO Guru</a>
     </footer>
   </div>
 
+  <div id="saveDock" class="save-dock" style="display:none"></div>
+
   <script>
+    const STORAGE_KEY = "ipo_lock_tracker_state_v1";
+
     let allIpos = [];
     let selectedBoard = "Mainboard";
     let lockMode = "refund";
-    let pickedSlugs = [];
-    const retail10Slugs = new Set();
+    let savedPicks = []; // Persisted in localStorage
+    let draftPicks = []; // Working selection before/after clicking Save
+    let retail10Slugs = new Set();
+    let justSavedToast = false;
+
+    const todayIST = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Kolkata",
+    }).format(new Date());
 
     const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (m) =>
       ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m])
@@ -158,19 +207,100 @@
       return ipo.issueSizeRaw || "TBA";
     };
 
-    function buildCycles(items) {
+    function getLockEnd(ipo) {
+      return lockMode === "refund" ? ipo.refundUnblockDate : ipo.listingUnblockDate;
+    }
+
+    function toPickRecord(ipo) {
+      return {
+        slug: ipo.slug,
+        name: ipo.name,
+        type: ipo.type,
+        closeDate: ipo.closeDate,
+        refundUnblockDate: ipo.refundUnblockDate,
+        listingUnblockDate: ipo.listingUnblockDate,
+        minInvestment: ipo.minInvestment || 0,
+      };
+    }
+
+    function isOverlapping(a, b) {
+      const aStart = a.closeDate;
+      const aEnd = getLockEnd(a);
+      const bStart = b.closeDate;
+      const bEnd = getLockEnd(b);
+      if (!aStart || !aEnd || !bStart || !bEnd) return false;
+      return aStart <= bEnd && bStart <= aEnd;
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (parsed.selectedBoard) selectedBoard = parsed.selectedBoard;
+        if (parsed.lockMode) lockMode = parsed.lockMode;
+        if (Array.isArray(parsed.retail10Slugs)) {
+          retail10Slugs = new Set(parsed.retail10Slugs);
+        }
+        if (Array.isArray(parsed.savedPicks)) {
+          savedPicks = parsed.savedPicks;
+          draftPicks = parsed.savedPicks.map((p) => ({ ...p }));
+        }
+      } catch (e) {
+        console.warn("Could not read saved state:", e);
+      }
+    }
+
+    function persistState() {
+      try {
+        localStorage.setItem(
+          STORAGE_KEY,
+          JSON.stringify({
+            selectedBoard,
+            lockMode,
+            retail10Slugs: Array.from(retail10Slugs),
+            savedPicks,
+          })
+        );
+      } catch (e) {
+        console.warn("Could not save state:", e);
+      }
+    }
+
+    // Refresh saved pick dates from latest data.json and prune already-unlocked closed IPOs
+    function syncSavedPicksWithData() {
+      const bySlug = new Map(allIpos.map((i) => [i.slug, i]));
+      const cleanList = (list) =>
+        list
+          .map((p) => (bySlug.has(p.slug) ? toPickRecord(bySlug.get(p.slug)) : p))
+          .filter((p) => {
+            if (bySlug.has(p.slug)) return true;
+            // Keep closed IPOs only while their money is still locked
+            const maxUnlock = p.listingUnblockDate || p.refundUnblockDate;
+            return maxUnlock && maxUnlock >= todayIST;
+          });
+
+      savedPicks = cleanList(savedPicks);
+      draftPicks = cleanList(draftPicks);
+      persistState();
+    }
+
+    function hasUnsavedChanges() {
+      const a = savedPicks.map((p) => p.slug).sort().join("|");
+      const b = draftPicks.map((p) => p.slug).sort().join("|");
+      return a !== b;
+    }
+
+    function buildBaseCycles(items) {
       let remaining = items
         .map((ipo) => ({
           ...ipo,
           lockStart: ipo.closeDate,
-          lockEnd: lockMode === "refund" ? ipo.refundUnblockDate : ipo.listingUnblockDate,
+          lockEnd: getLockEnd(ipo),
         }))
         .sort((a, b) => a.lockStart.localeCompare(b.lockStart) || a.lockEnd.localeCompare(b.lockEnd));
 
-      const pickedSet = new Set(pickedSlugs);
-      const validPicked = [];
       const cycles = [];
-
       while (remaining.length > 0) {
         let minUnlock = remaining[0].lockEnd;
         for (const ipo of remaining) {
@@ -179,15 +309,6 @@
 
         const groupIpos = remaining.filter((ipo) => ipo.lockStart <= minUnlock);
         remaining = remaining.filter((ipo) => ipo.lockStart > minUnlock);
-
-        const picked = groupIpos.find((ipo) => pickedSet.has(ipo.slug)) || null;
-        let skippedByPick = [];
-
-        if (picked) {
-          validPicked.push(picked.slug);
-          skippedByPick = remaining.filter((ipo) => ipo.lockStart <= picked.lockEnd);
-          remaining = remaining.filter((ipo) => ipo.lockStart > picked.lockEnd);
-        }
 
         groupIpos.sort((a, b) => {
           const ga = a.gmpPercent ?? -999;
@@ -200,12 +321,8 @@
           earliestClose: groupIpos.reduce((m, i) => (i.lockStart < m ? i.lockStart : m), groupIpos[0].lockStart),
           earliestUnlock: minUnlock,
           ipos: groupIpos,
-          picked,
-          skippedByPick,
         });
       }
-
-      pickedSlugs = validPicked;
       return cycles;
     }
 
@@ -264,94 +381,205 @@
       `;
     }
 
+    function syncControlsUI() {
+      document.querySelectorAll("#boardTabs button").forEach((b) =>
+        b.classList.toggle("active", b.dataset.board === selectedBoard)
+      );
+      document.getElementById("modeSelect").value = lockMode;
+    }
+
     function render() {
-      const filtered = selectedBoard === "All"
-        ? allIpos
-        : allIpos.filter((i) => i.type.toLowerCase() === selectedBoard.toLowerCase());
+      syncControlsUI();
 
-      const cycles = buildCycles(filtered);
-      const container = document.getElementById("app");
+      const unsaved = hasUnsavedChanges();
+      const draftSlugSet = new Set(draftPicks.map((p) => p.slug));
+      const savedSlugSet = new Set(savedPicks.map((p) => p.slug));
+      const liveSlugSet = new Set(allIpos.map((i) => i.slug));
+
+      // Top summary bar
       const planBar = document.getElementById("planBar");
+      if (draftPicks.length > 0 || unsaved) {
+        const sortedPicks = [...draftPicks].sort((a, b) => a.closeDate.localeCompare(b.closeDate));
+        const chain = sortedPicks.map((p) =>
+          `<strong>${esc(p.name)}</strong> (locked till ${fmtDate(getLockEnd(p))})`
+        ).join(" → ");
 
-      if (pickedSlugs.length > 0) {
-        const pickedNames = cycles.filter((c) => c.picked).map((c, idx) =>
-          `<strong>G${idx + 1}:</strong> ${esc(c.picked.name)} (free after ${fmtDate(c.picked.lockEnd)})`
-        );
         planBar.style.display = "flex";
+        planBar.className = `plan-bar ${unsaved ? "unsaved" : "saved"}`;
         planBar.innerHTML = `
-          <div>Your ₹15k rotation (${pickedSlugs.length} IPOs): ${pickedNames.join(" → ")}</div>
-          <button id="clearPicksBtn">Reset Picks</button>
+          <div>
+            ${unsaved ? "⚠️ <strong>Unsaved selection:</strong> " : "✓ <strong>Saved plan:</strong> "}
+            ${chain || "No IPOs selected"}
+          </div>
+          <div style="display:flex;gap:6px">
+            ${unsaved ? `<button class="btn-save" id="topSaveBtn">Save Plan</button>` : ""}
+            ${draftPicks.length > 0 ? `<button class="btn-danger" id="clearAllBtn">Clear All</button>` : ""}
+          </div>
         `;
-        document.getElementById("clearPicksBtn").onclick = () => {
-          pickedSlugs = [];
-          render();
-        };
+        const topSave = document.getElementById("topSaveBtn");
+        if (topSave) topSave.onclick = savePlan;
+        const clearBtn = document.getElementById("clearAllBtn");
+        if (clearBtn) clearBtn.onclick = () => { draftPicks = []; justSavedToast = false; render(); };
       } else {
         planBar.style.display = "none";
       }
 
-      if (!cycles.length) {
-        container.innerHTML = `<div class="empty">No open or upcoming ${esc(selectedBoard)} IPOs scheduled right now.</div>`;
-        return;
+      // Closed IPOs that are still locking capital
+      const closedActive = draftPicks.filter(
+        (p) => !liveSlugSet.has(p.slug) && getLockEnd(p) >= todayIST
+      );
+      const closedLocksEl = document.getElementById("closedLocks");
+      if (closedActive.length > 0) {
+        closedLocksEl.innerHTML = `
+          <div class="closed-locks">
+            <div class="closed-locks-title">🔒 Funds Currently Locked in Closed IPO(s)</div>
+            ${closedActive.map((p) => `
+              <div class="closed-lock-item">
+                <span>
+                  <strong>${esc(p.name)}</strong> · Closed ${fmtDate(p.closeDate)} · Unlocks <strong>${fmtDate(getLockEnd(p))}</strong>
+                </span>
+                <button class="pick-btn btn-danger" data-remove-slug="${esc(p.slug)}">Release Lock</button>
+              </div>
+            `).join("")}
+          </div>
+        `;
+      } else {
+        closedLocksEl.innerHTML = "";
       }
 
-      container.innerHTML = cycles.map((g, idx) => {
-        const groupSlugs = g.ipos.map((i) => i.slug).join(",");
-        const unlockLabel = g.picked
-          ? `Your pick unlocks ${fmtDate(g.picked.lockEnd)}`
-          : `Earliest unlock: ${fmtDate(g.earliestUnlock)}`;
+      // Filter & render groups
+      const filtered = selectedBoard === "All"
+        ? allIpos
+        : allIpos.filter((i) => i.type.toLowerCase() === selectedBoard.toLowerCase());
 
-        const rows = g.ipos.map((ipo) => {
-          const isPicked = g.picked && g.picked.slug === ipo.slug;
-          const isDimmed = g.picked && !isPicked;
+      const cycles = buildBaseCycles(filtered);
+      const container = document.getElementById("app");
+
+      if (!cycles.length) {
+        container.innerHTML = `<div class="empty">No open or upcoming ${esc(selectedBoard)} IPOs scheduled right now.</div>`;
+      } else {
+        container.innerHTML = cycles.map((g, idx) => {
+          let pickedInGroup = 0;
+          let blockedInGroup = 0;
+
+          const rows = g.ipos.map((ipo) => {
+            const isPicked = draftSlugSet.has(ipo.slug);
+            const isSaved = savedSlugSet.has(ipo.slug);
+            const blocker = !isPicked
+              ? draftPicks.find((p) => p.slug !== ipo.slug && isOverlapping(p, ipo))
+              : null;
+
+            if (isPicked) pickedInGroup++;
+            if (blocker) blockedInGroup++;
+
+            const statusBadge = isPicked
+              ? `<span class="pill ok">${isSaved ? "✓ Saved" : "● Selected"}</span>`
+              : blocker
+              ? `<span class="pill locked">🔒 Locked</span>`
+              : ipo.status === "Open"
+              ? `<span class="pill ok">Open</span>`
+              : `<span class="pill">${esc(ipo.status)}</span>`;
+
+            const actionBtn = isPicked
+              ? `<button class="pick-btn selected" data-slug="${esc(ipo.slug)}">✓ Picked (Undo)</button>`
+              : blocker
+              ? `<button class="pick-btn blocked-btn" disabled>Cannot Apply</button>`
+              : `<button class="pick-btn" data-slug="${esc(ipo.slug)}">Pick for ₹15k</button>`;
+
+            const lockBanner = blocker
+              ? `<div class="lock-banner">
+                   🔒 Cannot apply — your ₹15,000 is locked in <strong>${esc(blocker.name)}</strong> until <strong>${fmtDate(getLockEnd(blocker))}</strong>.
+                 </div>`
+              : "";
+
+            return `
+              <div class="ipo ${isPicked ? "picked" : ""} ${blocker ? "blocked" : ""}">
+                <div class="ipo-top">
+                  <div>
+                    <a class="ipo-name" href="${esc(ipo.webUrl)}" target="_blank" rel="noopener">${esc(ipo.name)}</a>
+                    <span class="pill" style="margin-left:6px">${esc(ipo.type)}</span>
+                    ${statusBadge}
+                    ${ipo.subscriptionTotal ? `<span class="pill">Sub: ${esc(ipo.subscriptionTotal)}x</span>` : ""}
+                  </div>
+                  ${actionBtn}
+                </div>
+                <div class="ipo-meta">
+                  <span>Apply: ${fmtDate(ipo.openDate)} – <strong>${fmtDate(ipo.closeDate)}</strong></span>
+                  <span>Unlocks: <strong>${fmtDate(ipo.lockEnd)}</strong></span>
+                  <span>1 Lot: <strong>${fmtINR(ipo.minInvestment)}</strong></span>
+                  ${formatGmpHtml(ipo)}
+                </div>
+                ${lockBanner}
+                ${renderStatsGrid(ipo)}
+              </div>`;
+          }).join("");
+
+          const availableCount = g.ipos.length - pickedInGroup - blockedInGroup;
+          const groupBadge = pickedInGroup > 0
+            ? `<span class="pill ok">${pickedInGroup} Picked</span>`
+            : availableCount === 0
+            ? `<span class="pill locked">All Blocked by Lock</span>`
+            : `<span class="pill warn">Choose 1 of ${availableCount}</span>`;
+
           return `
-            <div class="ipo ${isPicked ? "picked" : ""} ${isDimmed ? "dimmed" : ""}">
-              <div class="ipo-top">
+            <section class="group">
+              <div class="group-head">
                 <div>
-                  <a class="ipo-name" href="${esc(ipo.webUrl)}" target="_blank" rel="noopener">${esc(ipo.name)}</a>
-                  <span class="pill" style="margin-left:6px">${esc(ipo.type)}</span>
-                  ${ipo.status === "Open" ? `<span class="pill ok">Open</span>` : `<span class="pill">${esc(ipo.status)}</span>`}
-                  ${ipo.subscriptionTotal ? `<span class="pill">Sub: ${esc(ipo.subscriptionTotal)}x</span>` : ""}
+                  <div class="group-title">Group ${idx + 1} · Window ${fmtDate(g.earliestClose)} – ${fmtDate(g.earliestUnlock)}</div>
+                  <div class="sub" style="margin:2px 0 0">
+                    ${g.ipos.length} IPO${g.ipos.length > 1 ? "s" : ""} · Earliest unlock: ${fmtDate(g.earliestUnlock)}
+                  </div>
                 </div>
-                <button class="pick-btn ${isPicked ? "selected" : ""}"
-                  data-slug="${esc(ipo.slug)}" data-group="${esc(groupSlugs)}">
-                  ${isPicked ? "✓ Picked" : "Pick for ₹15k"}
-                </button>
+                ${groupBadge}
               </div>
-              <div class="ipo-meta">
-                <span>Apply: ${fmtDate(ipo.openDate)} – <strong>${fmtDate(ipo.closeDate)}</strong></span>
-                <span>Unlocks: <strong>${fmtDate(ipo.lockEnd)}</strong></span>
-                <span>1 Lot: <strong>${fmtINR(ipo.minInvestment)}</strong></span>
-                ${formatGmpHtml(ipo)}
-              </div>
-              ${renderStatsGrid(ipo)}
-            </div>`;
+              ${rows}
+            </section>`;
         }).join("");
+      }
 
-        const skippedHtml = g.skippedByPick.length
-          ? `<div class="skipped">
-               Skipped while ₹15k is locked in <strong>${esc(g.picked.name)}</strong> (until ${fmtDate(g.picked.lockEnd)}):
-               ${g.skippedByPick.map((s) => `${esc(s.name)} (closes ${fmtDate(s.closeDate)})`).join(", ")}
-             </div>`
-          : "";
-
-        return `
-          <section class="group">
-            <div class="group-head">
-              <div>
-                <div class="group-title">Group ${idx + 1} · Pick 1 IPO</div>
-                <div class="sub" style="margin:2px 0 0">
-                  ${g.ipos.length} competing IPO${g.ipos.length > 1 ? "s" : ""} · ${unlockLabel}
-                </div>
-              </div>
-              <span class="pill ${g.picked ? "ok" : "warn"}">
-                ${g.picked ? "1 Selected" : "Choose 1 of " + g.ipos.length}
-              </span>
+      // Sticky bottom Save bar
+      const dock = document.getElementById("saveDock");
+      if (unsaved) {
+        dock.style.display = "block";
+        dock.innerHTML = `
+          <div class="save-dock-inner">
+            <div class="save-msg">
+              <strong>${draftPicks.length}</strong> IPO${draftPicks.length === 1 ? "" : "s"} selected · Click Save to remember after reload
             </div>
-            ${rows}
-            ${skippedHtml}
-          </section>`;
-      }).join("");
+            <div class="save-actions">
+              <button id="discardBtn">Discard</button>
+              <button class="btn-save" id="dockSaveBtn">💾 Save Plan</button>
+            </div>
+          </div>
+        `;
+        document.getElementById("dockSaveBtn").onclick = savePlan;
+        document.getElementById("discardBtn").onclick = () => {
+          draftPicks = savedPicks.map((p) => ({ ...p }));
+          render();
+        };
+      } else if (justSavedToast) {
+        dock.style.display = "block";
+        dock.innerHTML = `
+          <div class="save-dock-inner">
+            <div class="save-msg" style="color:var(--ok);font-weight:600">
+              ✓ Saved! Conflicting IPOs will remain greyed out even if you reload.
+            </div>
+          </div>
+        `;
+      } else {
+        dock.style.display = "none";
+      }
+    }
+
+    function savePlan() {
+      savedPicks = draftPicks.map((p) => ({ ...p }));
+      persistState();
+      justSavedToast = true;
+      render();
+      setTimeout(() => {
+        justSavedToast = false;
+        render();
+      }, 3000);
     }
 
     document.getElementById("app").addEventListener("click", (e) => {
@@ -360,17 +588,35 @@
         const slug = quotaBtn.dataset.quotaSlug;
         if (retail10Slugs.has(slug)) retail10Slugs.delete(slug);
         else retail10Slugs.add(slug);
+        persistState();
         render();
         return;
       }
 
       const btn = e.target.closest("button.pick-btn");
-      if (!btn) return;
+      if (!btn || btn.disabled) return;
       const slug = btn.dataset.slug;
-      const groupSlugs = new Set(btn.dataset.group.split(","));
-      const wasPicked = pickedSlugs.includes(slug);
-      pickedSlugs = pickedSlugs.filter((s) => !groupSlugs.has(s));
-      if (!wasPicked) pickedSlugs.push(slug);
+      const exists = draftPicks.some((p) => p.slug === slug);
+
+      if (exists) {
+        draftPicks = draftPicks.filter((p) => p.slug !== slug);
+      } else {
+        const ipo = allIpos.find((i) => i.slug === slug);
+        if (!ipo) return;
+        // Double-check no overlap before adding
+        if (draftPicks.some((p) => isOverlapping(p, ipo))) return;
+        draftPicks.push(toPickRecord(ipo));
+      }
+      justSavedToast = false;
+      render();
+    });
+
+    document.getElementById("closedLocks").addEventListener("click", (e) => {
+      const btn = e.target.closest("button[data-remove-slug]");
+      if (!btn) return;
+      const slug = btn.dataset.removeSlug;
+      draftPicks = draftPicks.filter((p) => p.slug !== slug);
+      justSavedToast = false;
       render();
     });
 
@@ -378,15 +624,18 @@
       const btn = e.target.closest("button[data-board]");
       if (!btn) return;
       selectedBoard = btn.dataset.board;
-      pickedSlugs = [];
-      document.querySelectorAll("#boardTabs button").forEach((b) => b.classList.toggle("active", b === btn));
+      persistState();
       render();
     });
 
     document.getElementById("modeSelect").addEventListener("change", (e) => {
       lockMode = e.target.value;
+      persistState();
       render();
     });
+
+    loadState();
+    syncControlsUI();
 
     fetch(`./data.json?t=${Date.now()}`)
       .then((r) => {
@@ -395,6 +644,7 @@
       })
       .then((data) => {
         allIpos = data.ipos || [];
+        syncSavedPicksWithData();
         document.getElementById("updated").textContent =
           `Last updated: ${data.updatedAtIST} IST · ${allIpos.length} open/upcoming IPOs`;
         render();
