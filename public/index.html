@@ -16,7 +16,7 @@
       margin: 0; font-family: system-ui, -apple-system, sans-serif;
       background: var(--bg); color: var(--text); line-height: 1.45;
     }
-    .wrap { max-width: 860px; margin: 0 auto; padding: 16px; }
+    .wrap { max-width: 900px; margin: 0 auto; padding: 16px; }
     h1 { font-size: 1.35rem; margin: 0 0 4px; }
     .sub { color: var(--muted); font-size: 0.84rem; margin-bottom: 14px; }
     .controls {
@@ -51,15 +51,36 @@
     .pill.warn { border-color: var(--warn); color: var(--warn); font-weight: 600; }
     .pill.bad { border-color: var(--bad); color: var(--bad); font-weight: 600; }
     .ipo {
-      padding: 10px; border-radius: 8px; margin-bottom: 8px;
-      border: 1px solid transparent; background: rgba(15, 23, 42, 0.45);
+      padding: 12px; border-radius: 8px; margin-bottom: 10px;
+      border: 1px solid transparent; background: rgba(15, 23, 42, 0.5);
     }
     .ipo:last-child { margin-bottom: 0; }
     .ipo.picked { border-color: var(--ok); background: rgba(34, 197, 94, 0.08); }
     .ipo.dimmed { opacity: 0.48; }
     .ipo-top { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; align-items: center; }
     .ipo-name { font-weight: 600; color: var(--accent); text-decoration: none; }
-    .ipo-meta { font-size: 0.82rem; color: var(--muted); margin-top: 5px; display: flex; flex-wrap: wrap; gap: 10px; }
+    .ipo-meta {
+      font-size: 0.82rem; color: var(--muted); margin-top: 6px;
+      display: flex; flex-wrap: wrap; gap: 10px;
+    }
+    .stats-grid {
+      margin-top: 10px; padding-top: 9px; border-top: 1px dashed var(--border);
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px;
+    }
+    .stat-box {
+      background: rgba(30, 41, 59, 0.75); border: 1px solid var(--border);
+      border-radius: 8px; padding: 7px 10px;
+    }
+    .stat-label {
+      font-size: 0.72rem; color: var(--muted); display: flex;
+      justify-content: space-between; align-items: center; gap: 4px;
+    }
+    .stat-val { font-size: 0.88rem; font-weight: 700; color: var(--text); margin-top: 2px; }
+    .stat-sub { font-size: 0.72rem; color: var(--muted); margin-top: 1px; }
+    .quota-btn {
+      padding: 1px 6px; font-size: 0.68rem; border-radius: 999px;
+      background: #0f172a; color: var(--accent); border: 1px solid var(--accent);
+    }
     .gmp-pos { color: var(--ok); font-weight: 600; }
     .gmp-neg { color: var(--bad); font-weight: 600; }
     .gmp-zero { color: var(--muted); }
@@ -72,7 +93,7 @@
     }
     .empty { text-align: center; color: var(--muted); padding: 40px 12px; }
     footer {
-      text-align: center; color: var(--muted); font-size: 0.8rem; margin: 26px 0 12px;
+      text-align: center; color: var(--muted); font-size: 0.78rem; margin: 26px 0 12px;
     }
     footer a { color: var(--accent); }
   </style>
@@ -85,7 +106,7 @@
     <div class="controls">
       <div class="tabs" id="boardTabs">
         <button data-board="Mainboard" class="active">Mainboard (~₹15k)</button>
-        <button data-board="SME">SME (₹1L+)</button>
+        <button data-board="SME">SME (₹2L+)</button>
         <button data-board="All">All</button>
       </div>
       <select id="modeSelect" aria-label="Unblock date mode">
@@ -98,8 +119,8 @@
     <div id="app"></div>
 
     <footer>
-      Pick <strong>1 IPO per group</strong> with ₹15,000. Once that IPO's funds unblock,
-      move the same ₹15,000 into the next group.<br />
+      Pick <strong>1 IPO per group</strong> with ₹15,000. Reserved application counts are estimated from IPO Size
+      using SEBI's standard 35% Retail / 5% sHNI / 10% bHNI split (tap <em>35%</em> on any card to switch to 10% Retail).<br />
       <a href="https://www.ipoguru.in" target="_blank" rel="noopener">Data by IPO Guru</a>
     </footer>
   </div>
@@ -109,6 +130,7 @@
     let selectedBoard = "Mainboard";
     let lockMode = "refund";
     let pickedSlugs = [];
+    const retail10Slugs = new Set();
 
     const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (m) =>
       ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m])
@@ -122,10 +144,20 @@
       });
     };
 
-    const fmtINR = (n) => (n ? "₹" + Number(n).toLocaleString("en-IN") : "TBA");
+    const fmtNum = (n) =>
+      n !== null && n !== undefined ? Number(n).toLocaleString("en-IN") : "TBA";
 
-    // Capital-cycle wave grouping: never chains endlessly.
-    // Anchors each group on the earliest unblock date (or your picked IPO's unblock date).
+    const fmtINR = (n) =>
+      n !== null && n !== undefined && n !== 0 ? "₹" + Number(n).toLocaleString("en-IN") : "TBA";
+
+    const fmtLakh = (n) =>
+      n ? "₹" + (Number(n) / 100000).toFixed(2) + "L" : "TBA";
+
+    const fmtSize = (ipo) => {
+      if (ipo.issueSizeCr) return `₹${Number(ipo.issueSizeCr).toLocaleString("en-IN")} Cr`;
+      return ipo.issueSizeRaw || "TBA";
+    };
+
     function buildCycles(items) {
       let remaining = items
         .map((ipo) => ({
@@ -145,7 +177,6 @@
           if (ipo.lockEnd < minUnlock) minUnlock = ipo.lockEnd;
         }
 
-        // Every IPO closing on or before minUnlock competes with the earliest slot in this cycle
         const groupIpos = remaining.filter((ipo) => ipo.lockStart <= minUnlock);
         remaining = remaining.filter((ipo) => ipo.lockStart > minUnlock);
 
@@ -154,12 +185,10 @@
 
         if (picked) {
           validPicked.push(picked.slug);
-          // Any later IPO closing before your picked IPO unlocks is skipped for this ₹15k slot
           skippedByPick = remaining.filter((ipo) => ipo.lockStart <= picked.lockEnd);
           remaining = remaining.filter((ipo) => ipo.lockStart > picked.lockEnd);
         }
 
-        // Sort IPOs inside each group by highest GMP % first, then close date
         groupIpos.sort((a, b) => {
           const ga = a.gmpPercent ?? -999;
           const gb = b.gmpPercent ?? -999;
@@ -191,6 +220,48 @@
         ? ` · Est. Profit: ${ipo.estProfit > 0 ? "+" : ""}${fmtINR(ipo.estProfit)}`
         : "";
       return `<span class="${cls}">GMP: ₹${esc(ipo.gmpPrice)}${esc(pct)}${esc(profit)}</span>`;
+    }
+
+    function renderStatsGrid(ipo) {
+      const is10Pct = retail10Slugs.has(ipo.slug);
+      const isMainboard = String(ipo.type).toLowerCase() !== "sme";
+      const ra = ipo.reservedApps;
+      const retailApps = ra ? (is10Pct ? ra.retail10 : ra.retail35) : null;
+
+      return `
+        <div class="stats-grid">
+          <div class="stat-box">
+            <div class="stat-label"><span>IPO Size</span></div>
+            <div class="stat-val">${esc(fmtSize(ipo))}</div>
+            <div class="stat-sub">Band: ${esc(ipo.priceBand)} · Lot: ${esc(fmtNum(ipo.lotSize))}</div>
+          </div>
+
+          <div class="stat-box">
+            <div class="stat-label"><span>bHNI Min Qty</span></div>
+            <div class="stat-val">${ipo.bHni ? `${fmtNum(ipo.bHni.qty)} sh` : "TBA"}</div>
+            <div class="stat-sub">
+              ${ipo.bHni ? `${ipo.bHni.lots} lots · ${fmtLakh(ipo.bHni.amount)}` : "Awaiting price band"}
+            </div>
+          </div>
+
+          <div class="stat-box">
+            <div class="stat-label">
+              <span>Retail Apps (Est.)</span>
+              ${isMainboard ? `<button class="quota-btn" data-quota-slug="${esc(ipo.slug)}" title="Toggle 35% vs 10% Retail quota">${is10Pct ? "10%" : "35%"}</button>` : ""}
+            </div>
+            <div class="stat-val">${retailApps !== null ? fmtNum(retailApps) : "TBA"}</div>
+            <div class="stat-sub">${is10Pct ? "Reg 6(2) 10% quota" : "35% quota · 1 lot each"}</div>
+          </div>
+
+          <div class="stat-box">
+            <div class="stat-label"><span>sHNI / bHNI Apps (Est.)</span></div>
+            <div class="stat-val">${ra ? `${fmtNum(ra.sHni)} / ${fmtNum(ra.bHni)}` : "TBA"}</div>
+            <div class="stat-sub">
+              ${ipo.sHni ? `5% sHNI · 10% bHNI (${fmtLakh(ipo.sHni.amount)} min allot)` : "Awaiting issue size"}
+            </div>
+          </div>
+        </div>
+      `;
     }
 
     function render() {
@@ -240,6 +311,7 @@
                   <a class="ipo-name" href="${esc(ipo.webUrl)}" target="_blank" rel="noopener">${esc(ipo.name)}</a>
                   <span class="pill" style="margin-left:6px">${esc(ipo.type)}</span>
                   ${ipo.status === "Open" ? `<span class="pill ok">Open</span>` : `<span class="pill">${esc(ipo.status)}</span>`}
+                  ${ipo.subscriptionTotal ? `<span class="pill">Sub: ${esc(ipo.subscriptionTotal)}x</span>` : ""}
                 </div>
                 <button class="pick-btn ${isPicked ? "selected" : ""}"
                   data-slug="${esc(ipo.slug)}" data-group="${esc(groupSlugs)}">
@@ -252,6 +324,7 @@
                 <span>1 Lot: <strong>${fmtINR(ipo.minInvestment)}</strong></span>
                 ${formatGmpHtml(ipo)}
               </div>
+              ${renderStatsGrid(ipo)}
             </div>`;
         }).join("");
 
@@ -282,6 +355,15 @@
     }
 
     document.getElementById("app").addEventListener("click", (e) => {
+      const quotaBtn = e.target.closest("button.quota-btn");
+      if (quotaBtn) {
+        const slug = quotaBtn.dataset.quotaSlug;
+        if (retail10Slugs.has(slug)) retail10Slugs.delete(slug);
+        else retail10Slugs.add(slug);
+        render();
+        return;
+      }
+
       const btn = e.target.closest("button.pick-btn");
       if (!btn) return;
       const slug = btn.dataset.slug;
