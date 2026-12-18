@@ -5,6 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0f172a" />
   <title>₹15k Indian IPO Rotation Groups</title>
+
+  <!-- ADSENSE STEP 1: Uncomment below and replace ca-pub-XXXXXXXXXXXXXXXX with your Publisher ID -->
+  <!--
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-XXXXXXXXXXXXXXXX"
+    crossorigin="anonymous"></script>
+  -->
+
   <style>
     :root {
       --bg: #0f172a; --card: #1e293b; --muted: #94a3b8;
@@ -31,6 +38,10 @@
     }
     button:disabled { cursor: not-allowed; opacity: 0.65; }
     button.active { background: var(--accent); color: #0f172a; border-color: var(--accent); font-weight: 600; }
+    .ad-slot {
+      margin: 14px 0 18px; min-height: 90px;
+      text-align: center; overflow: hidden;
+    }
     .plan-bar {
       background: #172554; border: 1px solid #1d4ed8; border-radius: 10px;
       padding: 10px 14px; margin-bottom: 16px; font-size: 0.85rem;
@@ -149,17 +160,31 @@
         <button data-board="All">All</button>
       </div>
       <select id="modeSelect" aria-label="Unblock date mode">
-        <option value="refund">Unlock on: Refund Date (T+2)</option>
-        <option value="listing">Unlock on: Listing Date (T+3 Safe)</option>
+        <option value="refund">Unlock morning of: Refund Date (T+2)</option>
+        <option value="listing">Unlock morning of: Listing Date (T+3 Safe)</option>
       </select>
     </div>
+
+    <!-- ADSENSE STEP 2 (Optional manual banner): Uncomment and fill in your Publisher ID + Ad Slot ID -->
+    <!--
+    <div class="ad-slot">
+      <ins class="adsbygoogle"
+        style="display:block"
+        data-ad-client="ca-pub-XXXXXXXXXXXXXXXX"
+        data-ad-slot="1234567890"
+        data-ad-format="auto"
+        data-full-width-responsive="true"></ins>
+      <script>(adsbygoogle = window.adsbygoogle || []).push({});</script>
+    </div>
+    -->
 
     <div id="planBar" class="plan-bar" style="display:none"></div>
     <div id="closedLocks"></div>
     <div id="app"></div>
 
     <footer>
-      Pick an IPO and tap <strong>Save Plan</strong>. Conflicting open IPOs stay greyed out even after reload until your funds unlock.<br />
+      Funds unlock in the <strong>morning of the unlock date</strong> and can be reused for IPOs closing that same day.
+      Pick an IPO and tap <strong>Save Plan</strong> to keep conflicting IPOs greyed out across reloads.<br />
       <a href="https://www.ipoguru.in" target="_blank" rel="noopener">Data by IPO Guru</a>
     </footer>
   </div>
@@ -172,8 +197,8 @@
     let allIpos = [];
     let selectedBoard = "Mainboard";
     let lockMode = "refund";
-    let savedPicks = []; // Persisted in localStorage
-    let draftPicks = []; // Working selection before/after clicking Save
+    let savedPicks = [];
+    let draftPicks = [];
     let retail10Slugs = new Set();
     let justSavedToast = false;
 
@@ -223,13 +248,15 @@
       };
     }
 
+    // Strict < because funds unlock in the morning of lockEnd and can be used that same day
     function isOverlapping(a, b) {
       const aStart = a.closeDate;
       const aEnd = getLockEnd(a);
       const bStart = b.closeDate;
       const bEnd = getLockEnd(b);
       if (!aStart || !aEnd || !bStart || !bEnd) return false;
-      return aStart <= bEnd && bStart <= aEnd;
+      if (aStart === bStart) return true;
+      return aStart < bEnd && bStart < aEnd;
     }
 
     function loadState() {
@@ -267,7 +294,7 @@
       }
     }
 
-    // Refresh saved pick dates from latest data.json and prune already-unlocked closed IPOs
+    // Refresh saved pick dates from latest data.json and clear locks unlocked by this morning
     function syncSavedPicksWithData() {
       const bySlug = new Map(allIpos.map((i) => [i.slug, i]));
       const cleanList = (list) =>
@@ -275,9 +302,8 @@
           .map((p) => (bySlug.has(p.slug) ? toPickRecord(bySlug.get(p.slug)) : p))
           .filter((p) => {
             if (bySlug.has(p.slug)) return true;
-            // Keep closed IPOs only while their money is still locked
             const maxUnlock = p.listingUnblockDate || p.refundUnblockDate;
-            return maxUnlock && maxUnlock >= todayIST;
+            return maxUnlock && maxUnlock > todayIST;
           });
 
       savedPicks = cleanList(savedPicks);
@@ -291,6 +317,7 @@
       return a !== b;
     }
 
+    // Morning-unlock wave grouping: an IPO closing ON minUnlock goes into the NEXT group
     function buildBaseCycles(items) {
       let remaining = items
         .map((ipo) => ({
@@ -307,8 +334,14 @@
           if (ipo.lockEnd < minUnlock) minUnlock = ipo.lockEnd;
         }
 
-        const groupIpos = remaining.filter((ipo) => ipo.lockStart <= minUnlock);
-        remaining = remaining.filter((ipo) => ipo.lockStart > minUnlock);
+        let groupIpos = remaining.filter((ipo) => ipo.lockStart < minUnlock);
+        if (groupIpos.length === 0) {
+          // Safety guard in case an IPO has malformed closeDate >= lockEnd
+          groupIpos = [remaining[0]];
+          remaining = remaining.slice(1);
+        } else {
+          remaining = remaining.filter((ipo) => ipo.lockStart >= minUnlock);
+        }
 
         groupIpos.sort((a, b) => {
           const ga = a.gmpPercent ?? -999;
@@ -396,12 +429,11 @@
       const savedSlugSet = new Set(savedPicks.map((p) => p.slug));
       const liveSlugSet = new Set(allIpos.map((i) => i.slug));
 
-      // Top summary bar
       const planBar = document.getElementById("planBar");
       if (draftPicks.length > 0 || unsaved) {
         const sortedPicks = [...draftPicks].sort((a, b) => a.closeDate.localeCompare(b.closeDate));
         const chain = sortedPicks.map((p) =>
-          `<strong>${esc(p.name)}</strong> (locked till ${fmtDate(getLockEnd(p))})`
+          `<strong>${esc(p.name)}</strong> (free ${fmtDate(getLockEnd(p))} AM)`
         ).join(" → ");
 
         planBar.style.display = "flex";
@@ -424,9 +456,9 @@
         planBar.style.display = "none";
       }
 
-      // Closed IPOs that are still locking capital
+      // Closed IPOs still locking capital (strictly after today, since funds unlock in the morning)
       const closedActive = draftPicks.filter(
-        (p) => !liveSlugSet.has(p.slug) && getLockEnd(p) >= todayIST
+        (p) => !liveSlugSet.has(p.slug) && getLockEnd(p) > todayIST
       );
       const closedLocksEl = document.getElementById("closedLocks");
       if (closedActive.length > 0) {
@@ -436,7 +468,7 @@
             ${closedActive.map((p) => `
               <div class="closed-lock-item">
                 <span>
-                  <strong>${esc(p.name)}</strong> · Closed ${fmtDate(p.closeDate)} · Unlocks <strong>${fmtDate(getLockEnd(p))}</strong>
+                  <strong>${esc(p.name)}</strong> · Closed ${fmtDate(p.closeDate)} · Unlocks <strong>${fmtDate(getLockEnd(p))} morning</strong>
                 </span>
                 <button class="pick-btn btn-danger" data-remove-slug="${esc(p.slug)}">Release Lock</button>
               </div>
@@ -447,7 +479,6 @@
         closedLocksEl.innerHTML = "";
       }
 
-      // Filter & render groups
       const filtered = selectedBoard === "All"
         ? allIpos
         : allIpos.filter((i) => i.type.toLowerCase() === selectedBoard.toLowerCase());
@@ -488,7 +519,7 @@
 
             const lockBanner = blocker
               ? `<div class="lock-banner">
-                   🔒 Cannot apply — your ₹15,000 is locked in <strong>${esc(blocker.name)}</strong> until <strong>${fmtDate(getLockEnd(blocker))}</strong>.
+                   🔒 Cannot apply — your ₹15,000 is locked in <strong>${esc(blocker.name)}</strong> (unlocks morning of <strong>${fmtDate(getLockEnd(blocker))}</strong>).
                  </div>`
               : "";
 
@@ -505,7 +536,7 @@
                 </div>
                 <div class="ipo-meta">
                   <span>Apply: ${fmtDate(ipo.openDate)} – <strong>${fmtDate(ipo.closeDate)}</strong></span>
-                  <span>Unlocks: <strong>${fmtDate(ipo.lockEnd)}</strong></span>
+                  <span>Unlocks: <strong>${fmtDate(ipo.lockEnd)} AM</strong></span>
                   <span>1 Lot: <strong>${fmtINR(ipo.minInvestment)}</strong></span>
                   ${formatGmpHtml(ipo)}
                 </div>
@@ -525,9 +556,9 @@
             <section class="group">
               <div class="group-head">
                 <div>
-                  <div class="group-title">Group ${idx + 1} · Window ${fmtDate(g.earliestClose)} – ${fmtDate(g.earliestUnlock)}</div>
+                  <div class="group-title">Group ${idx + 1} · Close before ${fmtDate(g.earliestUnlock)}</div>
                   <div class="sub" style="margin:2px 0 0">
-                    ${g.ipos.length} IPO${g.ipos.length > 1 ? "s" : ""} · Earliest unlock: ${fmtDate(g.earliestUnlock)}
+                    ${g.ipos.length} IPO${g.ipos.length > 1 ? "s" : ""} · Earliest unlock: ${fmtDate(g.earliestUnlock)} morning (reusable same day)
                   </div>
                 </div>
                 ${groupBadge}
@@ -537,7 +568,6 @@
         }).join("");
       }
 
-      // Sticky bottom Save bar
       const dock = document.getElementById("saveDock");
       if (unsaved) {
         dock.style.display = "block";
@@ -603,7 +633,6 @@
       } else {
         const ipo = allIpos.find((i) => i.slug === slug);
         if (!ipo) return;
-        // Double-check no overlap before adding
         if (draftPicks.some((p) => isOverlapping(p, ipo))) return;
         draftPicks.push(toPickRecord(ipo));
       }
