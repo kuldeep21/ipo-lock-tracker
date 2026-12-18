@@ -2,7 +2,10 @@ name: Deploy IPO Lock Tracker
 
 on:
   schedule:
+    - cron: "30 23 * * *"   # 5:00 AM IST daily
+    - cron: "30 3 * * *"   # 9:00 AM IST daily
     - cron: "30 5 * * *"   # 11:00 AM IST daily
+    - cron: "30 11 * * *"   # 5:00 PM IST daily
   push:
     branches: ["master"]
   workflow_dispatch:       # Lets you trigger a manual refresh anytime
