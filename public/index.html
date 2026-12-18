@@ -74,7 +74,7 @@
     }
     .pill.ok { border-color: var(--ok); color: var(--ok); font-weight: 600; }
     .pill.warn { border-color: var(--warn); color: var(--warn); font-weight: 600; }
-    .pill.bad { border-color: var(--bad); color: var(--bad); font-weight: 600; }
+    .pill.bad { border-color: var(--bad); color: #fca5a5; background: rgba(239, 68, 68, 0.16); font-weight: 600; }
     .pill.locked { border-color: #64748b; color: #cbd5e1; background: #1e293b; }
     .ipo {
       padding: 12px; border-radius: 8px; margin-bottom: 10px;
@@ -511,6 +511,10 @@
               ? `<span class="pill ok">Open</span>`
               : `<span class="pill">${esc(ipo.status)}</span>`;
 
+            const closingTodayBadge = ipo.closeDate === todayIST
+              ? `<span class="pill bad">Closing Today</span>`
+              : "";
+            
             const actionBtn = isPicked
               ? `<button class="pick-btn selected" data-slug="${esc(ipo.slug)}">✓ Picked (Undo)</button>`
               : blocker
@@ -530,6 +534,7 @@
                     <a class="ipo-name" href="${esc(ipo.webUrl)}" target="_blank" rel="noopener">${esc(ipo.name)}</a>
                     <span class="pill" style="margin-left:6px">${esc(ipo.type)}</span>
                     ${statusBadge}
+                    ${closingTodayBadge}
                     ${ipo.subscriptionTotal ? `<span class="pill">Sub: ${esc(ipo.subscriptionTotal)}x</span>` : ""}
                   </div>
                   ${actionBtn}
